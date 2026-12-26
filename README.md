@@ -2,7 +2,50 @@
 
 **行情走势模拟推演系统**从政治、经济和金融事件出发，推演不同情景下的价格走势。第一版聚焦黄金（`XAUUSD`，美元/金衡盎司），默认推演未来一年。
 
-> **当前进度**　项目处于设计阶段。仓库目前仅包含文档，尚无可安装或运行的程序。开发计划见 [设计文档第 2 章](doc/DESIGN.md#2-开发阶段)。
+> **当前进度**　Phase 1 已通过 Windows 本地测试。Phase 2.1 历史行情管理代码待验收。已有数据库请先阅读[升级与验收步骤](doc/MARKET.md)。真实数据源与每日调度尚未接入。
+
+## 本地安装与验收
+
+在项目根目录打开 PowerShell，使用 Python 3.11 或更高版本。项目使用 Python 自带的 `sqlite3`，无需安装数据库服务或 SQLite 命令行工具。以下步骤使用独立虚拟环境，无需激活或修改 PowerShell 执行策略。
+
+### 1. 安装与环境检查
+
+```powershell
+python --version
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -c "import sqlite3; print(sqlite3.sqlite_version)"
+.\.venv\Scripts\gold.exe --help
+```
+
+预期显示 SQLite 版本号，帮助中列出 `init`、`assets` 和 `market`。安装时 pip 可能联网获取构建工具。程序运行只依赖 Python 标准库。
+
+### 2. 自动化测试
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+预期最后显示 `OK`。测试使用临时数据库，覆盖版本升级、持久化、事务回滚、事件影响隔离、行情交叉验证、CSV 及 CLI 输出。
+
+### 3. 初始化本地数据库并验证接入
+
+数据库路径相对于**运行命令时的工作目录**。请始终从项目根目录运行，避免在不同目录创建多份数据库。首次初始化会创建 `data/gold.db`，再次初始化应保留原有记录。
+
+```powershell
+.\.venv\Scripts\gold.exe init
+.\.venv\Scripts\gold.exe init
+.\.venv\Scripts\gold.exe assets list
+.\.venv\Scripts\python.exe -m gold assets list --json
+.\.venv\Scripts\python.exe -c "import sqlite3; db=sqlite3.connect('file:data/gold.db?mode=ro', uri=True); print(db.execute('PRAGMA integrity_check').fetchone()[0]); print(sorted(r[0] for r in db.execute('SELECT name FROM sqlite_master WHERE type=?', ('table',)))); db.close()"
+```
+
+全新库应只有一个品种 `AST-001`（`XAUUSD`，黄金，贵金属，美元/金衡盎司）。最后一条命令只读检查数据库，预期输出如下。
+
+```text
+ok
+['assets', 'event_impacts', 'events', 'market_anomalies', 'market_data', 'market_observations']
+```
 
 ## 一次推演如何进行
 
@@ -22,7 +65,9 @@
 
 第一版用直线连接相邻预测节点，不模拟逐日波动。阴影只覆盖已推演的情景，不表示统计置信区间，实际价格可能超出该范围。
 
-导入后续实际行情后，可按预测批次查看价格误差、方向准确率和区间覆盖率。
+系统计划在 Phase 1 建立日线行情表，在 Phase 2 支持下载现货黄金历史日线、导入 CSV，并通过操作系统定时任务每日更新已收盘行情。停机期间缺失的行情会在下次更新时补齐。具体方案见[设计文档第 11.4 节](doc/DESIGN.md#114-日线行情与每日更新)。
+
+获取后续实际行情后，可按预测批次查看价格误差、方向准确率和区间覆盖率。
 
 ## 本地使用计划
 
@@ -30,7 +75,7 @@
 
 ### 命令行示例
 
-以下命令为接口草案，尚不可执行。`gold forecast context` 用于读取推演所需的信息。Agent 完成分析并生成 `forecast.json` 后，再通过 `gold forecast import` 导入结果。
+以下示例假设已激活虚拟环境。Phase 2.1 提供初始化、品种查询及本地行情管理。其余命令为后续接口草案。`gold forecast context` 用于读取推演所需的信息。Agent 完成分析并生成 `forecast.json` 后，再通过 `gold forecast import` 导入结果。
 
 ```bash
 # 初始化
@@ -57,8 +102,16 @@ gold forecast import forecast.json
 gold forecast latest
 gold forecast history
 
-# 行情
+# 计划接入的在线行情
+gold market download --asset XAUUSD --start 2000-01-01
+gold market update
+
+# 本地历史行情
+gold market status
+gold market list --asset XAUUSD --limit 30
 gold market import prices.csv
+gold market export history.csv
+gold market anomalies
 
 # 评估
 gold evaluate

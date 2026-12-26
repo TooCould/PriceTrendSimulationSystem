@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "price-trend-simulation-system"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "行情走势模拟推演系统"
+
+[project.scripts]
+gold = "gold.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gold = ["*.sql"]
